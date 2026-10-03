@@ -6,6 +6,7 @@
 #include "FGSchematicManager.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
+#include "Async/Async.h"
 
 
 void UAVRPBPFL_MegaprojectsLib::Factory_PayoffOnMegagproject(AFGBuildable* buildable, TArray<UFGFactoryConnectionComponent*> connections)
@@ -27,9 +28,41 @@ void UAVRPBPFL_MegaprojectsLib::Factory_PayoffOnMegagproject(AFGBuildable* build
 					}
 				}
 				if (!hasItem) break;
+				
 				auto conveyorItemAmount = TArray<FItemAmount>();
 				conveyorItemAmount.Add(FItemAmount(items[0].GetItemClass(), 1));
-				schematicManager->PayOffOnSchematic(schematic, conveyorItemAmount);
+
+				auto payOff = schematicManager->FindSchematicPayOff(schematic);
+
+				if (payOff)
+				{
+					for (const FItemAmount& NewItem : conveyorItemAmount)
+					{
+						FItemAmount* ExistingItem = payOff->ItemCost.FindByPredicate(
+							[&](const FItemAmount& Item)
+							{
+								return Item.ItemClass == NewItem.ItemClass;
+							});
+
+						if (ExistingItem)
+						{
+							ExistingItem->Amount += NewItem.Amount;
+						}
+						else
+						{
+							payOff->ItemCost.Add(NewItem);
+						}
+					}
+				}
+				else
+				{
+					FSchematicCost NewPayoff;
+					NewPayoff.Schematic = schematic;
+					NewPayoff.ItemCost = conveyorItemAmount;
+
+					schematicManager->mPaidOffSchematic.Add(MoveTemp(NewPayoff));
+				}
+
 				float offset;
 				FInventoryItem item;
 				connection->Factory_GrabOutput(item, offset);
